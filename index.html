@@ -36,6 +36,8 @@ iframe{width:100%;height:320px;border:1px solid #cfd5e8;border-radius:8px;backgr
 <script src="jobs.js"></script>
 <script src="extra.js"></script>
 <script src="web.js"></script>
+<script src="pro.js"></script>
+<script src="apps.js"></script>
 <script>
 const store = {
   get: (k) => localStorage.getItem('lr:' + k),
@@ -69,9 +71,30 @@ const fail = (e) => { failed = true; send(false, String(e && e.message || e)); }
 window.onerror = (m) => fail(m);
 (async () => {
   try {
-    const names = ['useState','useEffect','useRef','useMemo','useCallback','useReducer','useContext','createContext','memo','Fragment'];
-    const make = new Function('React', ...names, window.code + '\\n;return typeof App === "function" ? App : null;');
-    const App = make(React, ...names.map((n) => React[n]));
+    const names = ['useState','useEffect','useRef','useMemo','useCallback','useReducer','useContext','createContext','memo','Fragment','lazy','Suspense','useId','useTransition','useDeferredValue'];
+    const libNames = [], libValues = [];
+    const mounted = [];
+    const cleanup = () => mounted.splice(0).forEach(([r, box]) => { r.unmount(); box.remove(); });
+    if (window.expose) {
+      const { flushSync } = await import('https://esm.sh/react-dom@19.2.0?deps=react@19.2.0');
+      libNames.push('render', 'cleanup');
+      libValues.push((element) => {
+        const box = document.body.appendChild(document.createElement('div'));
+        const r = createRoot(box);
+        mounted.push([r, box]);
+        flushSync(() => r.render(element));
+      }, cleanup);
+    }
+    for (const lib of window.libs || []) {
+      const mod = await import(lib.url);
+      for (const entry of lib.names) {
+        const [from, as] = entry.split(':');
+        libNames.push(as || from); libValues.push(mod[from]);
+      }
+    }
+    const make = new Function('React', ...names, ...libNames, window.code + '\\n;return [typeof App === "function" ? App : null, ' + (window.expose || 'null') + '];');
+    const [App, tested] = make(React, ...names.map((n) => React[n]), ...libValues);
+    const lib = { cleanup };
     if (!App) throw new Error('Make a component called App.');
     const root = document.getElementById('root');
     createRoot(root, { onUncaughtError: fail }).render(React.createElement(App));
@@ -95,7 +118,7 @@ window.onerror = (m) => fail(m);
       await wait();
     };
     const AsyncFunction = (async () => {}).constructor;
-    await new AsyncFunction('$','$$','text','assert','click','type','wait','src', window.check)($, $$, text, assert, click, type, wait, window.source);
+    await new AsyncFunction('$','$$','text','assert','click','type','wait','src','tested','cleanup', window.check)($, $$, text, assert, click, type, wait, window.source, tested, lib.cleanup);
     if (!failed) send(true, 'Correct! Well done.');
   } catch (e) { fail(e); }
 })();
@@ -108,7 +131,7 @@ window.addEventListener('message', (e) => {
   pending(e.data);
 });
 
-function run(frame, source, check) {
+function run(frame, source, check, lesson = {}) {
   return new Promise((resolve) => {
     runId++;
     let code;
@@ -119,12 +142,12 @@ function run(frame, source, check) {
     } catch (e) {
       return resolve({ ok: false, msg: window.Babel ? e.message : 'Connect to the internet and reload the page.' });
     }
-    const timer = setTimeout(() => resolve({ ok: false, msg: 'No answer. Check your internet, then run again.' }), 15000);
+    const timer = setTimeout(() => resolve({ ok: false, msg: 'No answer. Check your internet, then run again.' }), 45000);
     pending = (r) => { clearTimeout(timer); resolve(r); };
     const safe = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
     const noComments = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     frame.srcdoc = '<!DOCTYPE html><style>body{font:15px system-ui;padding:12px}button,input,select{font:inherit;padding:4px 10px;margin:3px}.done{text-decoration:line-through}</style>' +
-      '<div id="root"></div><script>window.runId=' + runId + ';window.code=' + safe(code) + ';window.check=' + safe(check || '') + ';window.source=' + safe(noComments) + ';<\/script>' +
+      '<div id="root"></div><script>window.runId=' + runId + ';window.code=' + safe(code) + ';window.check=' + safe(check || '') + ';window.source=' + safe(noComments) + ';window.libs=' + safe(lesson.libs || []) + ';window.expose=' + safe(lesson.expose || '') + ';<\/script>' +
       '<script type="module">' + RUNNER + '<\/script>';
   });
 }
@@ -145,6 +168,65 @@ function runPage(frame, source, check) {
     };
     frame.srcdoc = '<!DOCTYPE html><meta charset="utf-8">' + source;
   });
+}
+
+// TypeScript lessons: the real compiler checks the types
+let tsReady = null;
+function loadTs() {
+  tsReady = tsReady || Promise.all([
+    new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://unpkg.com/typescript@5.9.3/lib/typescript.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }),
+    fetch('https://unpkg.com/typescript@5.9.3/lib/lib.es5.d.ts').then((r) => { if (!r.ok) throw new Error('lib'); return r.text(); })
+  ]).then((parts) => parts[1]).catch((e) => { tsReady = null; throw e; });
+  return tsReady;
+}
+
+async function runTs(source, lesson) {
+  let lib;
+  try { lib = await loadTs(); } catch (e) { return { ok: false, msg: 'Connect to the internet and run again.' }; }
+  const errors = (code) => {
+    const options = { strict: true, noLib: true, noEmit: true, target: ts.ScriptTarget.ES2020 };
+    const files = { 'main.ts': code, 'lib.d.ts': lib };
+    const host = {
+      getSourceFile: (name) => (name in files ? ts.createSourceFile(name, files[name], ts.ScriptTarget.ES2020, true) : undefined),
+      getDefaultLibFileName: () => 'lib.d.ts', writeFile: () => {}, getCurrentDirectory: () => '', getCanonicalFileName: (f) => f,
+      useCaseSensitiveFileNames: () => true, getNewLine: () => '\n', fileExists: (f) => f in files, readFile: (f) => files[f]
+    };
+    const program = ts.createProgram(['lib.d.ts', 'main.ts'], options, host);
+    const main = program.getSourceFile('main.ts');
+    return [...program.getSyntacticDiagnostics(main), ...program.getSemanticDiagnostics(main)].map((d) =>
+      'Line ' + (main.getLineAndCharacterOfPosition(d.start).line + 1) + ': ' + ts.flattenDiagnosticMessageText(d.messageText, ' '));
+  };
+  const own = errors(source);
+  if (own.length) return { ok: false, msg: own.slice(0, 4).join('\n') };
+  if (/:\s*any\b|\bas any\b|<any>/.test(source)) return { ok: false, msg: 'Do not use any.' };
+  const good = errors(source + '\n' + lesson.good);
+  if (good.length) return { ok: false, msg: 'Correct code is refused: ' + good[0].replace(/^Line \d+: /, '') };
+  for (const line of lesson.bad) {
+    if (!errors(source + '\n' + lesson.good + '\n' + line).length) return { ok: false, msg: 'Your types still allow this mistake: ' + line };
+  }
+  return { ok: true, msg: 'Correct! Your types are right.' };
+}
+
+function drawQuiz(lesson, main, nextButton) {
+  main.innerHTML += lesson.quiz.map((item, i) => '<div class="task"><b>' + (i + 1) + '. ' + esc(item.q) + '</b>' +
+    item.options.map((o, j) => '<label style="display:block"><input type="radio" name="q' + i + '" value="' + j + '"> ' + esc(o) + '</label>').join('') +
+    '<div id="a' + i + '"></div></div>').join('') + '<button class="b" id="go">Check my answers</button><div id="result"></div>' + nextButton;
+  document.getElementById('go').onclick = () => {
+    let right = 0;
+    lesson.quiz.forEach((item, i) => {
+      const picked = document.querySelector('input[name="q' + i + '"]:checked');
+      const good = picked && Number(picked.value) === item.answer;
+      if (good) right++;
+      const out = document.getElementById('a' + i);
+      out.className = good ? 'ok' : 'no';
+      out.textContent = picked ? (good ? 'Right. ' + item.why : 'Not this one. Try again.') : 'Choose an answer.';
+    });
+    const result = document.getElementById('result');
+    const all = right === lesson.quiz.length;
+    result.className = all ? 'ok' : 'no';
+    result.textContent = right + ' of ' + lesson.quiz.length + ' correct';
+    if (all) { store.set('done:' + lesson.id, '1'); drawNav(lesson); }
+  };
 }
 
 function drawNav(current) {
@@ -168,12 +250,14 @@ function show() {
   window.scrollTo(0, 0);
   const next = all[all.indexOf(lesson) + 1];
   const nextButton = next ? '<p><a href="#' + next.id + '">Next: ' + next.title + ' →</a></p>' : '';
+  if (lesson.quiz) { drawQuiz(lesson, main, nextButton); return; }
   if (!lesson.start) { if (lesson.download) main.innerHTML += '<p><a class="b" href="' + lesson.download + '" download>Download the code (zip)</a></p>'; main.innerHTML += nextButton; return; }
   main.innerHTML += '<div class="task"><b>Your task:</b> ' + inline(lesson.task) + '</div>' +
     '<textarea id="code" spellcheck="false"></textarea>' +
     '<div><button class="b" id="go">Run and check (Ctrl+Enter)</button><button class="b g" id="hint">Hint</button><button class="b g" id="sol">Show answer</button><button class="b g" id="reset">Start again</button></div>' +
     '<div id="note" class="task" hidden></div><div id="result"></div><iframe id="frame" title="Preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>' + nextButton;
   const box = document.getElementById('code');
+  if (lesson.ts) document.getElementById('frame').hidden = true;
   const result = document.getElementById('result');
   const note = (title, body) => { const n = document.getElementById('note'); n.hidden = false; n.innerHTML = '<b>' + title + ':</b> ' + esc(body); };
   document.getElementById('hint').onclick = () => note('Hint', lesson.hint);
@@ -185,7 +269,8 @@ function show() {
   };
   document.getElementById('go').onclick = async () => {
     result.className = ''; result.textContent = 'Running...';
-    const r = await (lesson.html ? runPage : run)(document.getElementById('frame'), box.value, lesson.check);
+    const frame = document.getElementById('frame');
+    const r = lesson.ts ? await runTs(box.value, lesson) : lesson.html ? await runPage(frame, box.value, lesson.check) : await run(frame, box.value, lesson.check, lesson);
     result.className = r.ok ? 'ok' : 'no';
     result.textContent = r.msg;
     if (r.ok) { store.set('done:' + lesson.id, '1'); drawNav(lesson); note('Why it works', lesson.why); }
