@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Learn React: zero to pro</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 system-ui,Segoe UI,sans-serif;color:#1d2330;background:#f6f7fb;display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+nav{background:#141a2b;color:#cdd5ea;padding:16px;height:100vh;position:sticky;top:0;overflow:auto}
+nav h1{font-size:18px;color:#fff;margin:0 0 4px}
+nav h2{font-size:12px;text-transform:uppercase;color:#7f8bad;margin:18px 0 4px}
+nav a{display:block;color:inherit;text-decoration:none;padding:4px 8px;border-radius:6px;font-size:14px}
+nav a.on{background:#2b3655;color:#fff}
+nav a.done::after{content:" ✓";color:#5fd38d}
+main{padding:28px;max-width:900px;width:100%;min-width:0}
+h2{margin-top:0}
+pre{background:#141a2b;color:#e6ebff;padding:14px;border-radius:8px;overflow:auto;font:14px/1.5 Consolas,monospace}
+code{background:#e7eaf5;padding:1px 5px;border-radius:4px;font-family:Consolas,monospace;font-size:14px}
+.task{background:#fff7df;border-left:4px solid #e8a800;padding:10px 14px;border-radius:6px;margin:16px 0}
+textarea{width:100%;height:420px;background:#0f1424;color:#e6ebff;border:0;border-radius:8px;padding:14px;font:14px/1.5 Consolas,monospace;tab-size:2;white-space:pre}
+button.b{background:#3454d1;color:#fff;border:0;border-radius:6px;padding:8px 14px;margin:8px 6px 8px 0;cursor:pointer;font:inherit}
+button.g{background:#dfe3f1;color:#1d2330}
+iframe{width:100%;height:320px;border:1px solid #cfd5e8;border-radius:8px;background:#fff}
+#result{font-weight:600;min-height:26px;white-space:pre-wrap}
+.ok{color:#14813f}.no{color:#b3261e}
+@media(max-width:760px){body{display:block}nav{position:static;height:auto;max-height:40vh}main{padding:16px}}
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="main"></main>
+<script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
+<script src="lessons.js"></script>
+<script src="jobs.js"></script>
+<script>
+const store = {
+  get: (k) => localStorage.getItem('lr:' + k),
+  set: (k, v) => localStorage.setItem('lr:' + k, v),
+  del: (k) => localStorage.removeItem('lr:' + k)
+};
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const inline = (s) => esc(s).replace(/\[\[(.+?)\]\]/g, '<code>$1</code>');
+
+// Small text format: ~~~ code block, ## heading, "- " list, [[inline code]]
+function format(text) {
+  return text.trim().split('~~~').map((part, i) => {
+    if (i % 2) return '<pre>' + esc(part.replace(/^\n|\n$/g, '')) + '</pre>';
+    return part.trim().split(/\n\s*\n/).filter(Boolean).map((block) => {
+      const lines = block.split('\n');
+      if (lines[0].startsWith('## ')) return '<h3>' + inline(lines[0].slice(3)) + '</h3>' + (lines.length > 1 ? '<p>' + inline(lines.slice(1).join(' ')) + '</p>' : '');
+      if (lines[0].startsWith('- ')) return '<ul>' + lines.map((l) => '<li>' + inline(l.replace(/^- /, '')) + '</li>').join('') + '</ul>';
+      return '<p>' + inline(block) + '</p>';
+    }).join('');
+  }).join('');
+}
+
+// Runs inside the preview frame
+const RUNNER = `
+import * as React from 'https://esm.sh/react@19.2.0';
+import { createRoot } from 'https://esm.sh/react-dom@19.2.0/client?deps=react@19.2.0';
+const send = (ok, msg) => parent.postMessage({ lr: true, id: window.runId, ok, msg }, '*');
+const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+let failed = false;
+const fail = (e) => { failed = true; send(false, String(e && e.message || e)); };
+window.onerror = (m) => fail(m);
+(async () => {
+  try {
+    const names = ['useState','useEffect','useRef','useMemo','useCallback','useReducer','useContext','createContext','memo','Fragment'];
+    const make = new Function('React', ...names, window.code + '\\n;return typeof App === "function" ? App : null;');
+    const App = make(React, ...names.map((n) => React[n]));
+    if (!App) throw new Error('Make a component called App.');
+    const root = document.getElementById('root');
+    createRoot(root, { onUncaughtError: fail }).render(React.createElement(App));
+    await wait(150);
+    if (failed) return;
+    if (!window.check) return send(true, '');
+    const $ = (s) => root.querySelector(s);
+    const $$ = (s) => [...root.querySelectorAll(s)];
+    const text = () => root.textContent.replace(/\\s+/g, ' ');
+    const assert = (c, m) => { if (!c) throw new Error(m); };
+    const click = async (t) => {
+      const el = typeof t === 'string' ? $$('button').find((b) => b.textContent.trim() === t) : t;
+      assert(el, 'Cannot find the button "' + t + '"');
+      el.click(); await wait();
+    };
+    const type = async (el, value) => {
+      assert(el, 'Cannot find the input');
+      const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+      await wait();
+    };
+    const AsyncFunction = (async () => {}).constructor;
+    await new AsyncFunction('$','$$','text','assert','click','type','wait','src', window.check)($, $$, text, assert, click, type, wait, window.source);
+    if (!failed) send(true, 'Correct! Well done.');
+  } catch (e) { fail(e); }
+})();
+`;
+
+let runId = 0;
+let pending = null;
+window.addEventListener('message', (e) => {
+  if (!e.data || !e.data.lr || e.data.id !== runId || !pending) return;
+  pending(e.data);
+});
+
+function run(frame, source, check) {
+  return new Promise((resolve) => {
+    runId++;
+    let code;
+    try {
+      // import/export lines are removed so code from a real project also runs here
+      const clean = source.replace(/^\s*import .*$/gm, '').replace(/^\s*export default /gm, '').replace(/^\s*export /gm, '');
+      code = Babel.transform(clean, { presets: [['react', { runtime: 'classic' }]] }).code;
+    } catch (e) {
+      return resolve({ ok: false, msg: window.Babel ? e.message : 'Connect to the internet and reload the page.' });
+    }
+    const timer = setTimeout(() => resolve({ ok: false, msg: 'No answer. Check your internet, then run again.' }), 15000);
+    pending = (r) => { clearTimeout(timer); resolve(r); };
+    const safe = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+    const noComments = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    frame.srcdoc = '<!DOCTYPE html><style>body{font:15px system-ui;padding:12px}button,input,select{font:inherit;padding:4px 10px;margin:3px}.done{text-decoration:line-through}</style>' +
+      '<div id="root"></div><script>window.runId=' + runId + ';window.code=' + safe(code) + ';window.check=' + safe(check || '') + ';window.source=' + safe(noComments) + ';<\/script>' +
+      '<script type="module">' + RUNNER + '<\/script>';
+  });
+}
+
+const all = [...LESSONS, ...GUIDES];
+
+function drawNav(current) {
+  const done = LESSONS.filter((l) => store.get('done:' + l.id)).length;
+  let html = '<h1>Learn React</h1><div>' + done + ' of ' + LESSONS.length + ' exercises done</div>';
+  let group = '';
+  for (const l of all) {
+    if (l.group !== group) { group = l.group; html += '<h2>' + group + '</h2>'; }
+    html += '<a href="#' + l.id + '" class="' + (l === current ? 'on ' : '') + (store.get('done:' + l.id) ? 'done' : '') + '">' + l.title + '</a>';
+  }
+  document.getElementById('nav').innerHTML = html;
+}
+
+function show() {
+  const lesson = all.find((l) => l.id === location.hash.slice(1)) || all[0];
+  const main = document.getElementById('main');
+  runId++;
+  pending = null;
+  drawNav(lesson);
+  main.innerHTML = '<h2>' + lesson.title + '</h2>' + format(lesson.learn);
+  window.scrollTo(0, 0);
+  const next = all[all.indexOf(lesson) + 1];
+  const nextButton = next ? '<p><a href="#' + next.id + '">Next: ' + next.title + ' →</a></p>' : '';
+  if (!lesson.start) { main.innerHTML += nextButton; return; }
+  main.innerHTML += '<div class="task"><b>Your task:</b> ' + inline(lesson.task) + '</div>' +
+    '<textarea id="code" spellcheck="false"></textarea>' +
+    '<div><button class="b" id="go">Run and check (Ctrl+Enter)</button><button class="b g" id="sol">Show answer</button><button class="b g" id="reset">Start again</button></div>' +
+    '<div id="result"></div><iframe id="frame" title="Preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>' + nextButton;
+  const box = document.getElementById('code');
+  const result = document.getElementById('result');
+  box.value = store.get('code:' + lesson.id) || lesson.start.trim();
+  box.oninput = () => store.set('code:' + lesson.id, box.value);
+  box.onkeydown = (e) => {
+    if (e.key === 'Tab') { e.preventDefault(); box.setRangeText('  ', box.selectionStart, box.selectionEnd, 'end'); box.oninput(); }
+    if (e.key === 'Enter' && e.ctrlKey) document.getElementById('go').click();
+  };
+  document.getElementById('go').onclick = async () => {
+    result.className = ''; result.textContent = 'Running...';
+    const r = await run(document.getElementById('frame'), box.value, lesson.check);
+    result.className = r.ok ? 'ok' : 'no';
+    result.textContent = r.msg;
+    if (r.ok) { store.set('done:' + lesson.id, '1'); drawNav(lesson); }
+  };
+  document.getElementById('sol').onclick = () => {
+    if (confirm('Try for 10 minutes first. Replace your code with the answer?')) { box.value = lesson.solution.trim(); box.oninput(); }
+  };
+  document.getElementById('reset').onclick = () => {
+    if (confirm('Delete your code for this lesson?')) { store.del('code:' + lesson.id); box.value = lesson.start.trim(); }
+  };
+}
+window.addEventListener('hashchange', show);
+show();
+</script>
+</body>
+</html>
