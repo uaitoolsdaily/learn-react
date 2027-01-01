@@ -670,3 +670,28 @@ Use [[dangerouslySetInnerHTML]] only for HTML from a site you trust. Use your ow
 Learn more at nextjs.org/learn.`
 }
 );
+
+GUIDES.push({
+id: 'code', group: 'Build these projects', title: 'Finished code: shop and dashboard', download: 'projects.zip',
+learn: R`
+Two complete apps to study. Use them [[after]] you try to build your own.
+
+## Run one
+- Install Node.js LTS from nodejs.org.
+- Download the zip below and unzip it.
+- Open the shop or dashboard folder in VS Code, then open the terminal.
+
+~~~
+npm install
+npm run dev
+~~~
+
+## Learn from it like a pro
+- Read the files in the order written in its README.
+- Change one thing and guess what will happen before you look.
+- Delete one file and write it again from memory.
+- Answer the interview questions in the README aloud.
+- Add the "Make it yours" features.
+
+Do not show these as your own work. Build your own version and you can explain every line of it.`
+});
