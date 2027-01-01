@@ -695,8 +695,11 @@ function App() {
   );
 }`,
 check: R`
+const input = $('input'); let focused = false;
+const original = input.focus.bind(input);
+input.focus = () => { focused = true; original(); };
 await click('Focus');
-assert(document.activeElement === $('input'), 'The input should have the cursor after clicking Focus.');
+assert(focused, 'The input should have the cursor after clicking Focus.');
 assert(src.includes('useRef'), 'Use useRef.');`
 },
 {

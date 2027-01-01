@@ -7,5 +7,5 @@ LEARN REACT
 Your progress and code are saved in the browser you use. On a new computer
 the course works the same, but progress starts again.
 
-Plan: lessons 1-12 first, then 13-20, then the expense tracker.
-Then the "After the course" and "Get the job" pages.
+Plan: A-D (JavaScript), lessons 1-12, then 13-21, then Job practice.
+Then the guide pages and the three projects. About one lesson a day is enough.

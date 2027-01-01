@@ -33,6 +33,7 @@ iframe{width:100%;height:320px;border:1px solid #cfd5e8;border-radius:8px;backgr
 <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
 <script src="lessons.js"></script>
 <script src="jobs.js"></script>
+<script src="extra.js"></script>
 <script>
 const store = {
   get: (k) => localStorage.getItem('lr:' + k),
@@ -40,7 +41,7 @@ const store = {
   del: (k) => localStorage.removeItem('lr:' + k)
 };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const inline = (s) => esc(s).replace(/\[\[(.+?)\]\]/g, '<code>$1</code>');
+const inline = (s) => esc(s).replace(/\[\[(.+?)\]\](?!\])/g, '<code>$1</code>');
 
 // Small text format: ~~~ code block, ## heading, "- " list, [[inline code]]
 function format(text) {
@@ -152,10 +153,12 @@ function show() {
   if (!lesson.start) { main.innerHTML += nextButton; return; }
   main.innerHTML += '<div class="task"><b>Your task:</b> ' + inline(lesson.task) + '</div>' +
     '<textarea id="code" spellcheck="false"></textarea>' +
-    '<div><button class="b" id="go">Run and check (Ctrl+Enter)</button><button class="b g" id="sol">Show answer</button><button class="b g" id="reset">Start again</button></div>' +
-    '<div id="result"></div><iframe id="frame" title="Preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>' + nextButton;
+    '<div><button class="b" id="go">Run and check (Ctrl+Enter)</button><button class="b g" id="hint">Hint</button><button class="b g" id="sol">Show answer</button><button class="b g" id="reset">Start again</button></div>' +
+    '<div id="note" class="task" hidden></div><div id="result"></div><iframe id="frame" title="Preview" sandbox="allow-scripts allow-same-origin allow-forms allow-modals"></iframe>' + nextButton;
   const box = document.getElementById('code');
   const result = document.getElementById('result');
+  const note = (title, body) => { const n = document.getElementById('note'); n.hidden = false; n.innerHTML = '<b>' + title + ':</b> ' + esc(body); };
+  document.getElementById('hint').onclick = () => note('Hint', lesson.hint);
   box.value = store.get('code:' + lesson.id) || lesson.start.trim();
   box.oninput = () => store.set('code:' + lesson.id, box.value);
   box.onkeydown = (e) => {
@@ -167,10 +170,10 @@ function show() {
     const r = await run(document.getElementById('frame'), box.value, lesson.check);
     result.className = r.ok ? 'ok' : 'no';
     result.textContent = r.msg;
-    if (r.ok) { store.set('done:' + lesson.id, '1'); drawNav(lesson); }
+    if (r.ok) { store.set('done:' + lesson.id, '1'); drawNav(lesson); note('Why it works', lesson.why); }
   };
   document.getElementById('sol').onclick = () => {
-    if (confirm('Try for 10 minutes first. Replace your code with the answer?')) { box.value = lesson.solution.trim(); box.oninput(); }
+    if (confirm('Try for 10 minutes first. Replace your code with the answer?')) { box.value = lesson.solution.trim(); box.oninput(); note('How the answer works', lesson.why); }
   };
   document.getElementById('reset').onclick = () => {
     if (confirm('Delete your code for this lesson?')) { store.del('code:' + lesson.id); box.value = lesson.start.trim(); }
